@@ -12,6 +12,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { db } from '@/db/client';
 import { honeypotEvents } from '@/db/schema';
 import { analyticsSalt, clientIp, visitorHash } from '@/lib/analytics';
+import { forwardHoneypotEvent } from '@/lib/honeypot-forward';
 
 export const BODY_CAP_BYTES = 8 * 1024;
 export const BODY_READ_CAP_BYTES = 64 * 1024;
@@ -306,10 +307,14 @@ export function recordHoneypotEvent(
   ev: HoneypotEventInput
 ): void {
   void (async () => {
+    const url = new URL(req.url);
+    const ua = (req.headers.get('user-agent') ?? '').slice(0, 300) || null;
+    // Raw observed IP — only ever hashed for local storage; the forwarder
+    // sends it verbatim to rootwatch (server-side, hashed on arrival)
+    // without persisting it here.
+    const ip = clientIp(req);
+    const headers = captureHeaders(req);
     try {
-      const url = new URL(req.url);
-      const ua = (req.headers.get('user-agent') ?? '').slice(0, 300) || null;
-      const ip = clientIp(req);
       const ipHash = await visitorHash(
         ip,
         ua ?? '',
@@ -327,13 +332,28 @@ export function recordHoneypotEvent(
         ipHash,
         ua,
         host: req.headers.get('host')?.slice(0, 100) ?? null,
-        headers: captureHeaders(req),
+        headers,
         body: ev.body ? ev.body.slice(0, BODY_CAP_BYTES) : null,
         meta: ev.meta ?? null,
       });
     } catch (e) {
       console.error('[honeypot] event insert failed:', e);
     }
+    // Federation: report the event to rootwatch. Fire-and-forget — the
+    // local row above is the source of truth and this never throws.
+    forwardHoneypotEvent({
+      path,
+      query: url.search ? url.search.slice(1) : null,
+      ip: ip === 'unknown' ? null : ip,
+      ua,
+      method: req.method,
+      surface: ev.surface,
+      action: ev.action,
+      status: ev.status ?? null,
+      body: ev.body,
+      headers,
+      meta: { session: session.slice(0, 64), ...ev.meta },
+    });
   })();
 }
 
