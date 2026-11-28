@@ -1,8 +1,26 @@
 import { verifyCronSecret, syncAllSources } from '@/lib/ingest';
+import { checkRateLimit } from '@/lib/rateLimit';
+import { clientIp } from '@/lib/analytics';
 
 let syncInFlight = false;
 
 export async function POST(req: Request) {
+  // Per-IP budget on trigger attempts — the secret check is timing-safe
+  // but without a limit an unauthenticated caller can brute-force
+  // x-cron-secret (or hammer the 'unset' 503 path) at full speed.
+  // Generous enough for the scheduler + a few manual retries: ~1 trigger
+  // per 10s sustained, 10 burst.
+  const { allowed, retryAfterSeconds } = checkRateLimit(`cron:${clientIp(req)}`, {
+    capacity: 10,
+    refillRate: 0.1,
+  });
+  if (!allowed) {
+    return Response.json(
+      { error: 'Too Many Requests' },
+      { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } }
+    );
+  }
+
   const authStatus = verifyCronSecret(req);
 
   if (authStatus === 'unset') {

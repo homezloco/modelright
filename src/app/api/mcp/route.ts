@@ -5,7 +5,7 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { ingestLog, mcpCalls, modelSnapshots, models, providers } from "@/db/schema";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { analyticsSalt, visitorHash } from "@/lib/analytics";
+import { analyticsSalt, clientIp, visitorHash } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -247,10 +247,11 @@ const handler = createMcpHandler(
   { serverInfo: { name: "modelright", version: "0.1.0" } }
 );
 
-function clientIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for");
-  return xff?.split(",")[0]?.trim() || "unknown";
-}
+// Rate-limit + visitor-hash keying uses the shared clientIp() from
+// analytics.ts, which takes the RIGHTMOST x-forwarded-for entry (the one
+// the hosting edge appends). The leftmost entry is client-supplied and
+// spoofable — keying on it would let a caller rotate buckets per request
+// and evade the per-IP limit below.
 
 /** Counts a JSON-RPC call into mcp_calls (q-0042). Best-effort: parses
  *  the already-cloned request body for method/tool, inserts, and swallows

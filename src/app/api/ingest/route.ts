@@ -45,6 +45,10 @@ export async function POST(req: Request) {
     const result = await processIngestPayload(source, models);
     return Response.json(result);
   } catch (err) {
-    return Response.json({ error: 'Internal server error', details: String(err) }, { status: 500 });
+    // Don't echo err to the client — DB/driver message strings can leak
+    // schema and connection internals. ingest_log already records the
+    // failure server-side.
+    console.error('[ingest] processIngestPayload failed:', err);
+    return Response.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
