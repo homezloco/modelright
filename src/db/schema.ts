@@ -92,6 +92,35 @@ export const botHits = pgTable('bot_hits', {
   botNameIdx: index('bot_hits_bot_name_idx').on(table.botName),
 }));
 
+// Honeypot trap ledger — every request claimed by matchHoneypotPath()
+// (src/lib/honeypot.ts) lands here. `session` is the hp_sess cookie token
+// (correlates a cookie-keeping scanner); `ip_hash` is the daily-rotating
+// analytics visitor hash — the raw IP is never stored. `body` holds the
+// attacker-submitted sample (capped at capture time); `headers` a bounded
+// fingerprint snapshot. Credentials POSTed to fake forms are recorded in
+// body/meta and never reflected back.
+export const honeypotEvents = pgTable('honeypot_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ts: timestamp('ts').defaultNow().notNull(),
+  surface: text('surface'),
+  action: text('action'),
+  method: text('method'),
+  path: text('path'),
+  query: text('query'),
+  status: integer('status'),
+  session: text('session'),
+  ipHash: text('ip_hash'),
+  ua: text('ua'),
+  host: text('host'),
+  headers: jsonb('headers'),
+  body: text('body'),
+  meta: jsonb('meta'),
+}, (table) => ({
+  tsIdx: index('honeypot_events_ts_idx').on(table.ts),
+  pathIdx: index('honeypot_events_path_idx').on(table.path),
+  sessionIdx: index('honeypot_events_session_idx').on(table.session),
+}));
+
 // JSON-RPC calls against /api/mcp, counted best-effort in the route's
 // metered wrapper. `tool` is the tools/call name; NULL for other methods.
 export const mcpCalls = pgTable('mcp_calls', {
