@@ -71,6 +71,9 @@ function matchDecoded(path: string): TrapMatch | null {
   if (p === '/.env' || p === '/env' || p === '/_environment') {
     return { surface: 'secrets', kind: 'env' };
   }
+  if (/^\/[\w.-]+\.env$/.test(p) || p === '/env.bak' || p === '/env.old') {
+    return { surface: 'secrets', kind: 'env' };
+  }
   if (p === '/.git/config' || p === '/.git/head' || p === '/.git/index' || p === '/.gitignore') {
     return { surface: 'secrets', kind: 'git' };
   }
@@ -99,7 +102,7 @@ function matchDecoded(path: string): TrapMatch | null {
   // but is denied. NOTE: /.well-known is deliberately absent — this app
   // serves real discovery docs under it.
   if (
-    /^\/(backup|dump|db_backup|credentials|secrets|server-status|server-info|info|console_jmx|\.ds_store|\.htpasswd|id_rsa|\.ssh|\.aws|\.docker|\.svn|\.hg|_ignition|_debugbar|telescope|horizon|vendor\/|composer\.(json|lock)|package(-lock)?\.json|yarn\.lock)/.test(
+    /^\/(backup|dump|db_backup|credentials|secrets|server-status|server-info|info|console_jmx|\.ds_store|\.htpasswd|id_rsa|\.ssh|\.aws|\.docker|\.svn|\.hg|_ignition|_debugbar|telescope|horizon|vendor\/|composer\.(json|lock)|package(-lock)?\.json|yarn\.lock|service-account\.json|service_account\.json|serviceaccountkey\.json|firebase-adminsdk\.json|firebase-service-account\.json|\.firebaserc|key\.json|key\.pem|server\.key|\.gcloud\/|\.claude|\.cursor|\.codex\/|\.gemini\/|\.windsurfrules|\.continue\/|\.amp\/|mcp\.json|\.anthropic\/|\.config\/openai|\.circleci\/|\.travis\.yml|\.drone\.yml|bitbucket-pipelines\.yml|azure-pipelines\.yml|buildspec\.yml|buildspec\.yaml|jenkinsfile|terraform\.tfstate|\.netlify\/|netlify\.toml|vercel\.json|\.vercel\/|fly\.toml|railway\.toml|serverless\.yml|elmah\.axd|trace\.axd|v1\/secret\/data|nacos\/|litellm\/|flowise\/)/.test(
       p
     )
   ) {
