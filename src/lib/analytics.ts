@@ -6,6 +6,8 @@
 // no db): src/middleware.ts runs in the edge runtime and imports
 // classifyBot from here, so everything must stay edge-safe.
 
+import { resolveRailwayClientIp } from './trust-proxy';
+
 /** Salt for the daily visitor hash. Read at request time so tests and
  *  deploys can rotate it without a rebuild. */
 export function analyticsSalt(): string {
@@ -28,10 +30,14 @@ export async function visitorHash(
   return hex.slice(0, 16);
 }
 
-/** Client IP from x-forwarded-for. The hosting edge appends the real
- *  client IP last, so the rightmost entry is the trusted one — the
- *  leftmost is attacker-controlled. */
+/** Client IP, verified when the request reached us through Railway (see
+ *  trust-proxy.ts — Railway's own internal hop otherwise lands in XFF and
+ *  a naive position heuristic can't tell it apart from the real client).
+ *  Falls back to treating XFF's rightmost entry as trusted when the
+ *  request isn't a verified Railway hit (local dev, a different host). */
 export function clientIp(req: Request): string {
+  const viaRailway = resolveRailwayClientIp(req.headers);
+  if (viaRailway) return viaRailway;
   const xff = req.headers.get('x-forwarded-for');
   if (!xff) return 'unknown';
   const parts = xff.split(',').map((s) => s.trim()).filter(Boolean);
