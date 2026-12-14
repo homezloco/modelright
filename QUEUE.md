@@ -1,5 +1,7 @@
 # Queue
 
+> **Worktree convention (2026-12-04):** task worktrees go INSIDE the repo at `.worktrees/<name>` — never as a sibling dir (`<repo>-qNNNN`, `<repo>-wt/` are retired) — and get removed when the PR merges (`git worktree remove .worktrees/<name>`). Add `.worktrees/` to `.gitignore` if missing. Full policy: `~/Development/_maintenance/WORKTREES.md`; a weekly sweep reaps stale trees.
+
 The improvement loop works "## Open" top to bottom — one item per round,
 ticked in that item's own PR. Acceptance lines are the contract.
 
