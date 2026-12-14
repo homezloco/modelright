@@ -288,10 +288,21 @@ export function verifyCronSecret(req: Request): 'ok' | 'unset' | 'unauthorized' 
  * (OpenRouter stays the pricing/availability authority).
  */
 export async function syncArtificialAnalysisCatalog(): Promise<{ fetched: number; upserted: number; skipped: number }> {
-  const raw = await fetchAAModels();
-  const normalized = normalizeAAModels(raw);
-  const { upserted, skipped } = await processIngestPayload('artificial-analysis', normalized, { enrich: true });
-  return { fetched: raw.length, upserted, skipped };
+  try {
+    const raw = await fetchAAModels();
+    const normalized = normalizeAAModels(raw);
+    const { upserted, skipped } = await processIngestPayload('artificial-analysis', normalized, { enrich: true });
+    return { fetched: raw.length, upserted, skipped };
+  } catch (err) {
+    // fetchAAModels/normalizeAAModels can throw before processIngestPayload
+    // ever gets a chance to log its own ingestLog row — without this, a
+    // dead/rotated key or a retired endpoint fails silently forever (found
+    // 2026-12-13: the v1 endpoint 410'd on 2026-11-04 and nothing surfaced
+    // it for 40 days — syncAllSources caught the error but nothing ever
+    // read or logged that return value).
+    await db.insert(ingestLog).values({ source: 'artificial-analysis', payloadCount: 0, status: 'error' });
+    throw err;
+  }
 }
 
 export async function syncAllSources(): Promise<{
